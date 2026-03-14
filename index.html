@@ -1,0 +1,336 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>CPU Scheduling Simulator</title>
+
+<style>
+
+*{
+box-sizing:border-box;
+margin:0;
+padding:0;
+font-family:'Segoe UI',sans-serif;
+}
+
+body{
+background:linear-gradient(135deg,#022c22,#065f46,#064e3b);
+min-height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+color:white;
+}
+
+.container{
+width:1100px;
+background:rgba(255,255,255,0.08);
+backdrop-filter:blur(15px);
+border-radius:16px;
+padding:30px;
+box-shadow:0 12px 35px rgba(0,0,0,0.5);
+}
+
+h1{
+text-align:center;
+margin-bottom:25px;
+letter-spacing:1px;
+color:#6ee7b7;
+}
+
+.controls{
+display:grid;
+grid-template-columns:repeat(4,1fr);
+gap:12px;
+margin-bottom:20px;
+}
+
+label{
+font-size:14px;
+opacity:0.85;
+}
+
+input,select{
+width:100%;
+padding:9px;
+border:none;
+border-radius:8px;
+outline:none;
+background:#ecfdf5;
+color:#022c22;
+font-weight:500;
+}
+
+button{
+padding:10px;
+border:none;
+border-radius:8px;
+background:linear-gradient(90deg,#10b981,#059669);
+color:white;
+font-weight:bold;
+cursor:pointer;
+transition:0.25s;
+}
+
+button:hover{
+transform:scale(1.05);
+background:linear-gradient(90deg,#059669,#047857);
+}
+
+.process-card{
+background:rgba(16,185,129,0.15);
+padding:12px;
+border-radius:10px;
+margin-bottom:8px;
+display:flex;
+gap:10px;
+align-items:center;
+border:1px solid rgba(16,185,129,0.4);
+}
+
+.process-card b{
+color:#6ee7b7;
+}
+
+table{
+width:100%;
+margin-top:22px;
+border-collapse:collapse;
+background:white;
+color:#022c22;
+border-radius:10px;
+overflow:hidden;
+}
+
+th{
+background:#059669;
+color:white;
+padding:10px;
+}
+
+td{
+padding:8px;
+text-align:center;
+border-bottom:1px solid #d1fae5;
+}
+
+#gantt{
+margin-top:25px;
+display:flex;
+gap:3px;
+}
+
+.block{
+padding:15px;
+text-align:center;
+font-weight:bold;
+border-radius:6px;
+color:#022c22;
+background:#6ee7b7;
+border:2px solid #047857;
+}
+
+.summary{
+margin-top:20px;
+font-size:18px;
+color:#a7f3d0;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>CPU Scheduling Simulator</h1>
+
+<div class="controls">
+
+<div>
+<label>Algorithm</label>
+<select id="algo" onchange="updateInputs()">
+<option value="FCFS">FCFS</option>
+<option value="SJF">SJF (Non-Preemptive)</option>
+<option value="SRTF">SJF (Preemptive)</option>
+<option value="PRIORITY">Priority (Non-Preemptive)</option>
+<option value="PPRIORITY">Priority (Preemptive)</option>
+<option value="RR">Round Robin</option>
+</select>
+</div>
+
+<div>
+<label>Time Quantum</label>
+<input type="number" id="tq" value="2">
+</div>
+
+<div>
+<label>No. of Processes</label>
+<input type="number" id="n">
+</div>
+
+<div style="display:flex;align-items:end;">
+<button onclick="create()">Create</button>
+</div>
+
+</div>
+
+<div id="inputs"></div>
+
+<br>
+<button onclick="simulate()">Run Simulation</button>
+
+<div id="output"></div>
+
+<div id="gantt"></div>
+
+</div>
+
+<script>
+
+function create(){
+
+let n=document.getElementById("n").value
+let algo=document.getElementById("algo").value
+let div=document.getElementById("inputs")
+
+div.innerHTML=""
+
+for(let i=0;i<n;i++){
+
+let pr=(algo=="PRIORITY"||algo=="PPRIORITY")?
+`Priority:<input id="pr${i}" type="number">`:""
+
+div.innerHTML+=`
+
+<div class="process-card">
+<b>P${i+1}</b>
+AT:<input id="at${i}" type="number">
+BT:<input id="bt${i}" type="number">
+${pr}
+</div>
+
+`
+}
+
+}
+
+function updateInputs(){
+
+let n=document.getElementById("n").value
+if(n>0) create()
+
+}
+
+function simulate(){
+
+let n=document.getElementById("n").value
+let algo=document.getElementById("algo").value
+let tq=parseInt(document.getElementById("tq").value)
+
+let p=[]
+
+for(let i=0;i<n;i++){
+
+let at=+document.getElementById("at"+i).value
+let bt=+document.getElementById("bt"+i).value
+
+let pr=0
+if(algo=="PRIORITY"||algo=="PPRIORITY")
+pr=+document.getElementById("pr"+i).value
+
+p.push({
+id:"P"+(i+1),
+idx:i,
+at:at,
+bt:bt,
+rt:bt,
+pr:pr,
+ct:0,
+st:-1
+})
+
+}
+
+let time=0,completed=0,gantt=[],exec=[]
+
+while(completed<n){
+
+let ready=p.filter(x=>x.at<=time && x.rt>0)
+
+if(ready.length==0){time++;continue}
+
+let cur
+
+if(algo=="FCFS") cur=ready.sort((a,b)=>(a.at-b.at)||(a.idx-b.idx))[0]
+else if(algo=="SJF") cur=ready.sort((a,b)=>a.bt-b.bt)[0]
+else if(algo=="SRTF") cur=ready.sort((a,b)=>a.rt-b.rt)[0]
+else if(algo=="PRIORITY"||algo=="PPRIORITY") cur=ready.sort((a,b)=>a.pr-b.pr)[0]
+else if(algo=="RR") cur=ready[0]
+
+if(cur.st==-1) cur.st=time
+
+let ex=(algo=="RR")?Math.min(tq,cur.rt):(algo=="SRTF"||algo=="PPRIORITY"?1:cur.rt)
+
+gantt.push({id:cur.id,len:ex})
+exec.push(cur.id)
+
+cur.rt-=ex
+time+=ex
+
+if(cur.rt==0){
+cur.ct=time
+completed++
+}
+
+}
+
+let out="<table><tr><th>P</th><th>AT</th><th>BT</th><th>CT</th><th>WT</th><th>TAT</th></tr>"
+
+let awt=0,atat=0
+
+p.forEach(x=>{
+
+let tat=x.ct-x.at
+let wt=tat-x.bt
+
+awt+=wt
+atat+=tat
+
+out+=`<tr>
+<td>${x.id}</td>
+<td>${x.at}</td>
+<td>${x.bt}</td>
+<td>${x.ct}</td>
+<td>${wt}</td>
+<td>${tat}</td>
+</tr>`
+
+})
+
+out+="</table>"
+
+out+=`<div class="summary">
+Average Waiting Time : ${(awt/n).toFixed(2)} <br>
+Average Turnaround Time : ${(atat/n).toFixed(2)}
+</div>`
+
+document.getElementById("output").innerHTML=out
+
+let colors=["#6ee7b7","#34d399","#a7f3d0","#10b981","#4ade80","#86efac"]
+
+let g=""
+
+gantt.forEach((x,i)=>{
+g+=`<div class="block" style="flex:${x.len};background:${colors[i%colors.length]}">${x.id}</div>`
+})
+
+document.getElementById("gantt").innerHTML=g
+
+}
+
+</script>
+
+</body>
+</html>
+
